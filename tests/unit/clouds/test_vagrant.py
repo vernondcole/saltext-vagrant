@@ -205,3 +205,66 @@ def test_create_rejects_non_dict_ssh_config():
     patcher, _ = _local_client(responder)
     with patcher, pytest.raises(SaltCloudException, match="get_ssh_config"):
         vagrant.create(vm_)
+
+
+def _grains(name, provider, ipv4="10.1.2.3"):
+    return {
+        "id": name,
+        "ipv4": [ipv4],
+        "ipv6": [],
+        "salt-cloud": {"driver": "vagrant", "profile": "q1", "provider": provider},
+    }
+
+
+def test_list_nodes_only_claims_own_provider_and_skips_non_answers():
+    """Seen end-to-end: with two vagrant providers configured, each listed every
+    vagrant minion, so salt-cloud destroyed the same VM twice."""
+
+    def responder(tgt, fun, arg=None, **_kwargs):
+        assert fun == "grains.items"
+        return {
+            "mine": _grains("mine", "my-vagrant:vagrant"),
+            "theirs": _grains("theirs", "other-vagrant:vagrant"),
+            "gone": "Minion did not return. [Not connected]",
+        }
+
+    patcher, _ = _local_client(responder)
+    with patcher:
+        assert list(vagrant.list_nodes()) == ["mine"]
+
+
+def test_destroy_when_minion_already_gone():
+    """A second destroy of a vanished minion must not raise
+    "string indices must be integers"."""
+
+    def responder(tgt, fun, arg=None, **_kwargs):
+        if fun == "grains.get":
+            return {"v1": "Minion did not return. [Not connected]"}
+        raise AssertionError(f"should not call {fun}")
+
+    patcher, _ = _local_client(responder)
+    with patcher:
+        assert vagrant.destroy("v1") == {"Error": "No response from v1. Cannot destroy."}
+
+
+def test_reboot_when_minion_gone():
+    def responder(tgt, fun, arg=None, **_kwargs):
+        return {}
+
+    patcher, _ = _local_client(responder)
+    with patcher, pytest.raises(SaltCloudException, match="No response"):
+        vagrant.reboot("v1", call="action")
+
+
+def test_list_nodes_full_strips_noisy_grains_and_adds_required_items():
+    def responder(tgt, fun, arg=None, **_kwargs):
+        full = _grains("mine", "my-vagrant:vagrant")
+        full.update(cpu_flags=["sse"], gpus=[], dns={})  # some noisy grains, not all
+        return {"mine": full, "gone": None}
+
+    patcher, _ = _local_client(responder)
+    with patcher:
+        ret = vagrant.list_nodes_full()
+    assert list(ret) == ["mine"]
+    assert not {"cpu_flags", "gpus", "dns"} & set(ret["mine"])
+    assert ret["mine"]["private_ips"] == ["10.1.2.3"]

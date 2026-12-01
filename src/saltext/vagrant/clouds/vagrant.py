@@ -141,39 +141,43 @@ def list_nodes_full(call=None):
 
     .. code-block:: bash
 
-        salt-call -F
+        salt-cloud -F
     """
+    # _list_nodes only returns minions that answered with a grains dict.
     ret = _list_nodes(call)
-
-    for (
-        key,
-        grains,
-    ) in ret.items():  # clean up some hyperverbose grains -- everything is too much
-        try:
-            del (
-                grains["cpu_flags"],
-                grains["disks"],
-                grains["pythonpath"],
-                grains["dns"],
-                grains["gpus"],
-            )
-        except KeyError:
-            pass  # ignore absence of things we are eliminating
-        except TypeError:
-            del ret[key]  # eliminate all reference to unexpected (None) values.
+    for grains in ret.values():
+        # Drop some hyperverbose grains -- everything is too much.
+        for noisy in ("cpu_flags", "disks", "pythonpath", "dns", "gpus"):
+            grains.pop(noisy, None)
 
     reqs = _build_required_items(ret)
-    for name in ret:
-        ret[name].update(reqs[name])
+    for name, grains in ret.items():
+        grains.update(reqs[name])
     return ret
 
 
 def _list_nodes(call=None):
     """
     List the nodes, ask all 'vagrant' minions, return dict of grains.
+
+    Only minions created through the active provider are returned. Every
+    vagrant minion carries the same ``salt-cloud:driver`` grain, so without
+    this filter each configured vagrant provider would claim all of them and
+    salt-cloud would, for example, destroy the same VM once per provider.
+    Minions that did not answer with grains (offline, timed out) are skipped.
     """
     with salt.client.LocalClient() as local:
-        return local.cmd("salt-cloud:driver:vagrant", "grains.items", "", tgt_type="grain")
+        ret = local.cmd("salt-cloud:driver:vagrant", "grains.items", "", tgt_type="grain")
+    active = _get_active_provider_name()
+    nodes = {}
+    for name, grains in ret.items():
+        if not isinstance(grains, dict):
+            continue
+        provider = (grains.get("salt-cloud") or {}).get("provider")
+        if active and provider and provider != active:
+            continue
+        nodes[name] = grains
+    return nodes
 
 
 def list_nodes_select(call=None):
@@ -200,8 +204,17 @@ def show_instance(name, call=None):
 
 
 def _get_my_info(name):
+    """
+    Return the minion's ``salt-cloud`` grain as ``{name: {...}}``, or ``{}``
+    when the minion is gone or answers with something other than the grain
+    (for example a "Minion did not return" string).
+    """
     with salt.client.LocalClient() as local:
-        return local.cmd(name, "grains.get", ["salt-cloud"])
+        ret = local.cmd(name, "grains.get", ["salt-cloud"])
+    info = ret.get(name) if isinstance(ret, dict) else None
+    if isinstance(info, dict) and info.get("profile"):
+        return {name: info}
+    return {}
 
 
 def _check_host_response(host, fun, response, name):
@@ -390,6 +403,8 @@ def reboot(name, call=None):
     if call != "action":
         raise SaltCloudException("The reboot action must be called with -a or --action.")
     my_info = _get_my_info(name)
+    if not my_info:
+        raise SaltCloudException(f"No response from {name}. Cannot find its Vagrant host.")
     profile_name = my_info[name]["profile"]
     profile = __opts__["profiles"][profile_name]
     host = profile["host"]
