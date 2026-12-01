@@ -630,6 +630,7 @@ signature-mutators=
 # you should avoid defining new builtins when possible.
 additional-builtins=__opts__,
                     __salt__,
+                    __utils__,
                     __pillar__,
                     __grains__,
                     __context__,

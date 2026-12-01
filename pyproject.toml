@@ -38,7 +38,9 @@ classifiers = [
 ]
 requires-python = ">= 3.11"
 dynamic = ["version"]
-dependencies = []
+dependencies = [
+    "salt>=3008",
+]
 
 [project.readme]
 file = "README.md"
@@ -50,15 +52,9 @@ Documentation = "https://salt-extensions.github.io/saltext-vagrant/"
 Source = "https://github.com/salt-extensions/saltext-vagrant"
 Tracker = "https://github.com/salt-extensions/saltext-vagrant/issues"
 
-# Salt is deliberately not a hard requirement: it is expected to be provided
-# by the target environment (onedir, OS package), and declaring it would make
-# pip try to replace environment-provided dependencies. Salt 3006/3007 still
-# ship this driver in core, so this extension targets 3008+.
-# The remaining extras are the names the template's noxfile.py installs.
+# Salt 3006/3007 still ship this driver in core, so this extension targets 3008+.
+# These extras are the names the template's noxfile.py installs.
 [project.optional-dependencies]
-salt = [
-    "salt>=3008",
-]
 changelog = ["towncrier==25.8.0"]
 dev = [
     "nox[uv]>=2024.3,!=2025.05.01",

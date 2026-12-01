@@ -16,15 +16,20 @@ The host minion must have the ``vagrant`` execution module available
     in Salt core; moved to ``saltext.vagrant`` for Salt 3008+.
 """
 
+# salt-cloud calls every driver function with a ``call`` argument, used or not.
+# pylint: disable=unused-argument
+
 import ipaddress
 import logging
 import os
 import tempfile
 
 import salt.client
-import salt.config as config
 import salt.utils.cloud
-from salt.exceptions import SaltCloudException, SaltCloudSystemExit, SaltInvocationError
+from salt import config
+from salt.exceptions import SaltCloudException
+from salt.exceptions import SaltCloudSystemExit
+from salt.exceptions import SaltInvocationError
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +73,7 @@ def avail_images(call=None):
     salt-cloud --list-images my-cloud-provider
     """
     vm_ = get_configured_provider()
-    return {"Profiles": [profile for profile in vm_["profiles"]]}
+    return {"Profiles": list(vm_["profiles"])}
 
 
 def avail_sizes(call=None):
@@ -168,9 +173,7 @@ def _list_nodes(call=None):
     List the nodes, ask all 'vagrant' minions, return dict of grains.
     """
     with salt.client.LocalClient() as local:
-        return local.cmd(
-            "salt-cloud:driver:vagrant", "grains.items", "", tgt_type="grain"
-        )
+        return local.cmd("salt-cloud:driver:vagrant", "grains.items", "", tgt_type="grain")
 
 
 def list_nodes_select(call=None):
@@ -220,9 +223,7 @@ def create(vm_):
     vm_["runas"] = config.get_cloud_config_value(
         "vagrant_runas", vm_, __opts__, default=os.getenv("SUDO_USER")
     )
-    vm_["timeout"] = config.get_cloud_config_value(
-        "vagrant_up_timeout", vm_, __opts__, default=300
-    )
+    vm_["timeout"] = config.get_cloud_config_value("vagrant_up_timeout", vm_, __opts__, default=300)
     vm_["vagrant_provider"] = config.get_cloud_config_value(
         "vagrant_provider", vm_, __opts__, default=""
     )
@@ -265,10 +266,10 @@ def create(vm_):
                 else:  # if probe failed or not used, use Vagrant's reported ssh info
                     vm_["ssh_host"] = ret["ssh_host"]
                     vm_.setdefault("ssh_port", ret["ssh_port"])
-            except (KeyError, TypeError):
+            except (KeyError, TypeError) as exc:
                 raise SaltInvocationError(
                     f"Insufficient SSH addressing information for {name}"
-                )
+                ) from exc
 
         log.info(
             "Provisioning machine %s as node %s using ssh %s",
@@ -289,9 +290,7 @@ def get_configured_provider():
     """
     Return the first configured instance.
     """
-    ret = config.is_provider_configured(
-        __opts__, _get_active_provider_name() or "vagrant", ""
-    )
+    ret = config.is_provider_configured(__opts__, _get_active_provider_name() or "vagrant", "")
     return ret
 
 
@@ -345,10 +344,8 @@ def destroy(name, call=None):
                 )
 
             return {"Destroyed": f"{name} was destroyed."}
-        else:
-            return {"Error": f"Error destroying {name}"}
-    else:
-        return {"Error": f"No response from {name}. Cannot destroy."}
+        return {"Error": f"Error destroying {name}"}
+    return {"Error": f"No response from {name}. Cannot destroy."}
 
 
 # noinspection PyTypeChecker
@@ -366,9 +363,7 @@ def reboot(name, call=None):
         salt-cloud -a reboot vm_name
     """
     if call != "action":
-        raise SaltCloudException(
-            "The reboot action must be called with -a or --action."
-        )
+        raise SaltCloudException("The reboot action must be called with -a or --action.")
     my_info = _get_my_info(name)
     profile_name = my_info[name]["profile"]
     profile = __opts__["profiles"][profile_name]

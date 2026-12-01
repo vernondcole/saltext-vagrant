@@ -3,6 +3,8 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 
 import pytest
+import salt.config
+import salt.loader
 from salt.exceptions import SaltCloudException
 from salt.exceptions import SaltCloudSystemExit
 
@@ -99,7 +101,13 @@ def test_create_writes_text_key_and_uses_network_option(utils, option):
         return {"Bootstrapped": True}
 
     utils["cloud.bootstrap"].side_effect = bootstrap
-    vm_ = {"name": "v1", "profile": "q1", "driver": "my-vagrant:vagrant", "host": HOST, option: "10.0.0.0/8"}
+    vm_ = {
+        "name": "v1",
+        "profile": "q1",
+        "driver": "my-vagrant:vagrant",
+        "host": HOST,
+        option: "10.0.0.0/8",
+    }
 
     patcher, _ = _local_client(_create_responder(seen))
     with patcher:
@@ -131,7 +139,7 @@ def test_create_target_network_wins_over_network_mask():
 
 
 def test_destroy_calls_vagrant_destroy_on_host(utils):
-    def responder(tgt, fun, arg=None, **kwargs):
+    def responder(tgt, fun, arg=None, **_kwargs):
         if fun == "grains.get":
             return {"v1": {"profile": "q1"}}
         if fun == "vagrant.destroy":
@@ -157,9 +165,6 @@ def test_reboot_requires_action():
 
 def test_loader_finds_driver_via_entry_point(tmp_path):
     """The installed package's salt.loader entry point exposes the cloud driver."""
-    import salt.config
-    import salt.loader
-
     opts = salt.config.cloud_config(str(tmp_path / "cloud"))
     opts["cachedir"] = str(tmp_path)
     opts["extension_modules"] = str(tmp_path / "extmods")
