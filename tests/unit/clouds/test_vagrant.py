@@ -1,3 +1,5 @@
+# The fake LocalClient.cmd responders mirror its signature and ignore some arguments.
+# pylint: disable=unused-argument
 import os
 from unittest.mock import MagicMock
 from unittest.mock import patch
