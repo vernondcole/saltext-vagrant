@@ -27,6 +27,12 @@ pip install saltext.vagrant
 - That host minion uses the `vagrant` execution module (part of Salt core),
   which stores the mapping between Salt node names and Vagrant machines in an
   `sdb` database named `vagrant_sdb_data` (see below).
+- **Salt 3008+ removed the `sqlite3` sdb driver from core.** Install it on the
+  Vagrant host with `salt-pip install saltext.sqlite3`, or `vagrant.init`
+  fails with `KeyError: 'sqlite3.set'`.
+- Don't use the `vagrant-vbguest` plugin with Vagrant 2.4.9 or later. Its last
+  release (0.32.0) calls `File.exists?`, which Ruby 3.3 removed, and it
+  crashes `vagrant up`. The plugin is no longer maintained.
 - The controller must be able to reach the VM over SSH, usually through a
   bridged network adapter.
 
