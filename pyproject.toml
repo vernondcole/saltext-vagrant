@@ -1,7 +1,8 @@
 [build-system]
+# Must stay compatible with [tool.uv] build-constraint-dependencies (setuptools<69).
 requires = [
     "wheel",
-    "setuptools>=77.0.3",
+    "setuptools>=61",
     "setuptools_scm[toml]>=8",
 ]
 build-backend = "setuptools.build_meta"
@@ -22,7 +23,7 @@ keywords = [
     "salt-cloud",
     "vagrant",
 ]
-license = "Apache-2.0"
+license = {text = "Apache Software License"}
 classifiers = [
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
@@ -33,6 +34,7 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Development Status :: 4 - Beta",
     "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: Apache Software License",
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS",
 ]
