@@ -204,6 +204,23 @@ def _get_my_info(name):
         return local.cmd(name, "grains.get", ["salt-cloud"])
 
 
+def _check_host_response(host, fun, response, name):
+    """
+    Raise a clear error when the Vagrant host minion did not run ``fun``
+    successfully. ``vagrant.init`` returns a success message string, ``False``
+    on failure, and the minion returns a traceback string if the function raised.
+    """
+    if response is None:
+        raise SaltCloudException(
+            f"No response from Vagrant host minion {host!r} to {fun} for {name}. "
+            "Is it connected to this master?"
+        )
+    if response is False or (
+        isinstance(response, str) and "The minion function caused an exception" in response
+    ):
+        raise SaltCloudException(f"{fun} failed on Vagrant host {host!r} for {name}: {response}")
+
+
 def create(vm_):
     """
     Provision a single machine
@@ -232,21 +249,29 @@ def create(vm_):
     log.info("sending 'vagrant.init %s machine=%s' command to %s", name, machine, host)
 
     with salt.client.LocalClient() as local:
-        ret = local.cmd(host, "vagrant.init", [name], kwarg={"vm": vm_, "start": True})
-        log.info("response ==> %s", ret[host])
+        init_ret = local.cmd(host, "vagrant.init", [name], kwarg={"vm": vm_, "start": True})
+        response = init_ret.get(host)
+        log.info("response ==> %s", response)
+        _check_host_response(host, "vagrant.init", response, name)
 
         # ``target_network`` is the documented name; ``network_mask`` is what
         # older versions of this driver actually read. Accept either.
         network_mask = config.get_cloud_config_value(
             "target_network", vm_, __opts__, default=""
         ) or config.get_cloud_config_value("network_mask", vm_, __opts__, default="")
+        ret = {}
         if "ssh_host" not in vm_:
             ret = local.cmd(
                 host,
                 "vagrant.get_ssh_config",
                 [name],
                 kwarg={"network_mask": network_mask, "get_private_key": True},
-            )[host]
+            ).get(host)
+            if not isinstance(ret, dict):
+                raise SaltCloudException(
+                    f"vagrant.get_ssh_config on host {host!r} did not return SSH details "
+                    f"for {name}: {ret!r}"
+                )
     key_path = None
     try:
         if "private_key" not in vm_ and ret and ret.get("private_key", False):

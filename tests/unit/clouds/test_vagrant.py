@@ -170,3 +170,38 @@ def test_loader_finds_driver_via_entry_point(tmp_path):
     opts["extension_modules"] = str(tmp_path / "extmods")
     funcs = salt.loader.clouds(opts)
     assert "vagrant.create" in funcs
+
+
+@pytest.mark.parametrize(
+    "init_response",
+    [
+        None,  # host minion did not answer
+        False,  # vagrant.init reported failure
+        "The minion function caused an exception: Traceback ... KeyError: 'sqlite3.set'",
+    ],
+)
+def test_create_reports_host_failure(init_response):
+    """A failed vagrant.init stops create() with a clear error (seen end-to-end
+    when the host's sdb driver was missing)."""
+
+    def responder(tgt, fun, arg=None, **_kwargs):
+        if fun == "vagrant.init":
+            return {} if init_response is None else {tgt: init_response}
+        raise AssertionError(f"create() should stop before calling {fun}")
+
+    vm_ = {"name": "v1", "profile": "q1", "driver": "my-vagrant:vagrant", "host": HOST}
+    patcher, _ = _local_client(responder)
+    with patcher, pytest.raises(SaltCloudException, match="vagrant.init|No response"):
+        vagrant.create(vm_)
+
+
+def test_create_rejects_non_dict_ssh_config():
+    def responder(tgt, fun, arg=None, **_kwargs):
+        if fun == "vagrant.init":
+            return {tgt: 'Started "v1" using Vagrant machine "sxvtest".'}
+        return {tgt: "ERROR: something went wrong"}
+
+    vm_ = {"name": "v1", "profile": "q1", "driver": "my-vagrant:vagrant", "host": HOST}
+    patcher, _ = _local_client(responder)
+    with patcher, pytest.raises(SaltCloudException, match="get_ssh_config"):
+        vagrant.create(vm_)
